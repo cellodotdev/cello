@@ -1,0 +1,32 @@
+# Staging: Prometheus Operator (kube-prometheus-stack), Alertmanager routing to Discord, a CloudNativePG database with
+# a private CA and a separate role for the migrations, traces to Tempo, two replicas.
+replicaCount: 2
+alerts:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+  # Staging has no steady traffic.
+  disabled: [CelloNoRecentSuccess]
+  thresholds:
+    CelloQueueBacklog: 200
+  routing:
+    enabled: true
+    receiver: discord
+    secretName: cello-alerts
+metrics:
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+dashboards:
+  enabled: true
+migrations:
+  database:
+    existingSecret: cello-database-migrations
+database:
+  # The CNPG CA (<cluster>-ca), copied into the release namespace; add sslrootcert=/etc/cello/database-ca/ca.crt to the URL.
+  caSecret:
+    name: cello-db-ca
+    key: ca.crt
+otlp:
+  endpoint: http://tempo.observability.svc:4318

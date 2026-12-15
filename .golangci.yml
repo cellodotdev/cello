@@ -1,0 +1,93 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - noctx
+    - nolintlint
+    - revive
+    - sloglint
+    - unconvert
+    - unparam
+    - usestdlibvars
+  settings:
+    sloglint:
+      key-naming-case: snake
+    depguard:
+      # depguard evaluates only the first rule (sorted by name) whose `files`
+      # match a file, so the file sets below are disjoint and every rule
+      # carries the full dependency allowlist.
+      rules:
+        dependency-allowlist:
+          list-mode: strict
+          files: ["**/cmd/**", "**/api/**", "**/migrations/**", "**/examples/**", "**/conformance/**", "**/e2e/**", "**/internal/app/**"]
+          allow:
+            - $gostd
+            - github.com/cellodotdev/cello/
+            - github.com/jackc/pgx/v5
+            - github.com/pressly/goose/v3
+            - k8s.io/api
+            - k8s.io/apimachinery
+            - k8s.io/client-go
+            - sigs.k8s.io/controller-runtime
+            - github.com/go-logr/logr
+            - github.com/robfig/cron/v3
+            - github.com/minio/minio-go/v7
+            - github.com/prometheus/client_golang
+            - go.opentelemetry.io/otel
+            - github.com/cellodotdev/cello-sdk-go
+        only-app-wires-modules:
+          list-mode: strict
+          files: ["**/internal/**", "!**/internal/app/**", "!**/internal/platform/**"]
+          allow:
+            - $gostd
+            - github.com/cellodotdev/cello/
+            - github.com/jackc/pgx/v5
+            - github.com/pressly/goose/v3
+            - k8s.io/api
+            - k8s.io/apimachinery
+            - k8s.io/client-go
+            - sigs.k8s.io/controller-runtime
+            - github.com/go-logr/logr
+            - github.com/robfig/cron/v3
+            - github.com/minio/minio-go/v7
+            - github.com/prometheus/client_golang
+            - go.opentelemetry.io/otel
+            - github.com/cellodotdev/cello-sdk-go
+          deny:
+            - pkg: github.com/cellodotdev/cello/internal/app
+              desc: "only cmd/ may import the composition root"
+        platform-is-leaf:
+          list-mode: strict
+          files: ["**/internal/platform/**"]
+          allow:
+            - $gostd
+            - github.com/cellodotdev/cello/internal/platform/
+            - github.com/cellodotdev/cello/migrations
+            - github.com/jackc/pgx/v5
+            - github.com/pressly/goose/v3
+            - github.com/robfig/cron/v3
+            - github.com/minio/minio-go/v7
+            - github.com/prometheus/client_golang
+            - go.opentelemetry.io/otel
+            - github.com/cellodotdev/cello-sdk-go
+          deny:
+            - pkg: github.com/cellodotdev/cello/internal/
+              desc: "platform must not import app or domain modules"
+  exclusions:
+    presets:
+      - std-error-handling
+      - common-false-positives
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/cellodotdev/cello

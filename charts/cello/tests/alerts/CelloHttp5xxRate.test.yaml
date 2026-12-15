@@ -1,0 +1,55 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: ten percent of ten requests per second fail
+    interval: 1m
+    input_series:
+      - series: 'cello_http_requests_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",route="/v1/runs",method="GET",code="500"}'
+        values: '0+60x30'
+      - series: 'cello_http_requests_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",route="/v1/runs",method="GET",code="200"}'
+        values: '0+540x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CelloHttp5xxRate
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CelloHttp5xxRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: cello
+            exp_annotations:
+              summary: The orchestrator API is returning 5xx responses
+              description: '10% of API requests returned 5xx over 10 minutes.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloHttp5xxRate.md
+  - name: four percent of ten requests per second fail
+    interval: 1m
+    input_series:
+      - series: 'cello_http_requests_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",route="/v1/runs",method="GET",code="500"}'
+        values: '0+24x30'
+      - series: 'cello_http_requests_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",route="/v1/runs",method="GET",code="200"}'
+        values: '0+576x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CelloHttp5xxRate
+        exp_alerts: []
+  - name: failing probes are not API failures
+    interval: 1m
+    input_series:
+      - series: 'cello_http_requests_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",route="/readyz",method="GET",code="503"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CelloHttp5xxRate
+        exp_alerts: []
+  - name: all requests fail but the rate is tiny
+    interval: 1m
+    input_series:
+      - series: 'cello_http_requests_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",route="/v1/runs",method="GET",code="500"}'
+        values: '0+1x30'
+      - series: 'cello_http_requests_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",route="/v1/runs",method="GET",code="200"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CelloHttp5xxRate
+        exp_alerts: []

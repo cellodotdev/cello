@@ -1,0 +1,7 @@
+# DEV ONLY: the ServiceAccount developers act as. AUTH_CLUSTER_PRINCIPALS (orchestrator-values.yaml) makes it
+# cluster-wide, so the dashboard and the e2e tests see every namespace; the others are limited to their own.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: developer
+  namespace: cello-dev

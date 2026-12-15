@@ -1,0 +1,35 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: no replica leads
+    interval: 1m
+    input_series:
+      - series: 'leader_election_master_status{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",name="cello-leader"}'
+        values: '0x10'
+      - series: 'leader_election_master_status{namespace="cello",pod="cello-7d9f8b6c5-k8m2q",name="cello-leader"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CelloNoLeader
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: CelloNoLeader
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: cello
+            exp_annotations:
+              summary: No orchestrator replica holds the leader lease
+              description: 'For 2 minutes no replica has led: no run starts or advances, no worker expires and no Pipeline is reconciled.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloNoLeader.md
+  - name: one replica leads
+    interval: 1m
+    input_series:
+      - series: 'leader_election_master_status{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",name="cello-leader"}'
+        values: '1x10'
+      - series: 'leader_election_master_status{namespace="cello",pod="cello-7d9f8b6c5-k8m2q",name="cello-leader"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloNoLeader
+        exp_alerts: []

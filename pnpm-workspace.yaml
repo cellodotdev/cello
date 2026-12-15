@@ -1,0 +1,22 @@
+packages:
+  - "web/dashboard"
+  - "examples/workers/*"
+
+registries:
+  default: https://registry.npmjs.org/
+
+allowBuilds:
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - "@cellodotdev/cello-sdk@0.3.0"
+
+# `pnpm audit` (make web-audit) fails on advisories at or above `level`.
+# Exception process, mirroring .trivyignore.yaml: add a GHSA to `ignore` only with a comment above it giving
+# the reason, the reviewer and a review-by date at most 90 days after the review, for example:
+#   # Reason: the vulnerable code path is not reachable from the dashboard build. Reviewed by: <name>. Review by: 2027-03-01.
+#   - GHSA-xxxx-xxxx-xxxx
+# Entries past their review-by date must be re-reviewed or removed.
+audit:
+  level: high
+  ignore: []

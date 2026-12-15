@@ -1,0 +1,16 @@
+# The chart values of the throwaway cluster of `make test-e2e`.
+# Deployment and Service `orchestrator`, as the WORKER_ORCHESTRATOR_URL default expects.
+nameOverride: orchestrator
+fullnameOverride: orchestrator
+# Two replicas, for the tests of leader election, rollouts and failover.
+replicaCount: 2
+alerts: {enabled: false}
+dashboards: {enabled: false}
+migrations: {database: {existingSecret: cello-database-migrations}}
+auth: {clusterPrincipals: [cello-dev/developer], payloadPrincipals: [cello-dev/developer]}
+# Short timings, so that tests that lose a worker or a replica finish in seconds.
+extraEnv:
+  - {name: WORKER_TIMEOUT, value: 15s}
+  - {name: WORKER_HEARTBEAT_INTERVAL, value: 5s}
+  - {name: WORKER_JOB_TTL, value: 60s}
+  - {name: WORKER_SCALE_DOWN_COOLDOWN, value: 30s}

@@ -1,0 +1,32 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a worker expires every minute
+    interval: 1m
+    input_series:
+      - series: 'cello_worker_expirations_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",lifecycle="long-running"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloWorkerExpirations
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CelloWorkerExpirations
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              task_name: extract
+            exp_annotations:
+              summary: Workers of extract keep expiring
+              description: 10 workers of extract went silent and were removed in the last 10 minutes.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloWorkerExpirations.md
+  - name: one early expiration
+    interval: 1m
+    input_series:
+      - series: 'cello_worker_expirations_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",lifecycle="long-running"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: CelloWorkerExpirations
+        exp_alerts: []

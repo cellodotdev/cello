@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cello
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    # The chart; its values come from the second source (the values file of the environment).
+    - repoURL: ghcr.io/cellodotdev/charts
+      chart: cello
+      targetRevision: 0.3.0
+      helm:
+        valueFiles:
+          - $values/deploy/cello/values-staging.yaml
+    # Your repository: the values files and the Pipelines (examples/deploy/argocd/pipelines).
+    - repoURL: https://github.com/acme/platform-config
+      targetRevision: main
+      ref: values
+      path: deploy/cello/pipelines
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cello
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

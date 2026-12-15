@@ -1,0 +1,15 @@
+{{- if .Values.alerts.enabled }}
+{{- include "cello.alerts.validate" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "cello.fullname" . }}
+  labels:
+    {{- include "cello.labels" . | nindent 4 }}
+    {{- with .Values.alerts.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- include "cello.alerts.groups" . | nindent 4 }}
+{{- end }}

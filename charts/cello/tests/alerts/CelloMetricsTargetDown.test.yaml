@@ -1,0 +1,48 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: scrape failing
+    interval: 1m
+    input_series:
+      - series: 'up{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CelloMetricsTargetDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CelloMetricsTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pod: cello-7d9f8b6c5-x2x4z
+            exp_annotations:
+              summary: Prometheus cannot scrape the orchestrator
+              description: The metrics target has been down or absent for 10 minutes; every other cello alert is blind until it returns.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloMetricsTargetDown.md
+  - name: target absent
+    interval: 1m
+    input_series:
+      - series: 'up{namespace="other",pod="x"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CelloMetricsTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+            exp_annotations:
+              summary: Prometheus cannot scrape the orchestrator
+              description: The metrics target has been down or absent for 10 minutes; every other cello alert is blind until it returns.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloMetricsTargetDown.md
+  - name: scrape succeeding
+    interval: 1m
+    input_series:
+      - series: 'up{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CelloMetricsTargetDown
+        exp_alerts: []

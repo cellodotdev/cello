@@ -1,0 +1,8 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "cello.clusterRoleName" . }}
+  labels:
+    {{- include "cello.labels" . | nindent 4 }}
+rules:
+  {{- include "cello.generatedRules" (dict "root" . "kind" "ClusterRole") | nindent 2 }}

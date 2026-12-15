@@ -1,0 +1,116 @@
+rule_files: [pipelines.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: backlog under the pipeline's own threshold
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="fetch-orders",state="queued"}'
+        values: '100x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: CelloQueueBacklog
+        exp_alerts: []
+  - name: backlog of another task still uses the default threshold
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",state="queued"}'
+        values: '100x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CelloQueueBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              task_name: extract
+            exp_annotations:
+              summary: '`100` tasks are queued for extract'
+              description: The queue of extract has been above its backlog threshold for 30 minutes; its workers are not keeping up.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloQueueBacklog.md
+  - name: backlog above the pipeline's own threshold
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="fetch-orders",state="queued"}'
+        values: '501x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CelloQueueBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              task_name: fetch-orders
+              pipeline: orders
+              pipeline_namespace: shop
+            exp_annotations:
+              summary: '`501` tasks are queued for fetch-orders'
+              description: The queue of fetch-orders has been above its backlog threshold for 30 minutes; its workers are not keeping up.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloQueueBacklog.md
+  - name: a disabled alert is silent for the opted-out pipeline only
+    interval: 1m
+    input_series:
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="failed"}'
+        values: '0+1x90'
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="succeeded"}'
+        values: '0+1x90'
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="billing",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="failed"}'
+        values: '0+1x90'
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="billing",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="succeeded"}'
+        values: '0+1x90'
+      - series: 'cello_runs_finished_total{namespace="other",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="failed"}'
+        values: '0+1x90'
+      - series: 'cello_runs_finished_total{namespace="other",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="succeeded"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloRunFailureRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: billing
+              pipeline_namespace: shop
+            exp_annotations:
+              summary: Runs of pipeline shop/billing are failing
+              description: '50% of its runs that finished in the last hour failed.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloRunFailureRate.md
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: other
+            exp_annotations:
+              summary: Runs of pipeline other/orders are failing
+              description: '50% of its runs that finished in the last hour failed.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloRunFailureRate.md
+  - name: last success 2 hours ago is below the pipeline's threshold
+    interval: 1m
+    input_series:
+      - series: 'cello_pipeline_last_success_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-7200+60x10'
+      - series: 'cello_schedule_next_run_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '600+60x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloNoRecentSuccess
+        exp_alerts: []
+  - name: last success 25 hours ago
+    interval: 1m
+    input_series:
+      - series: 'cello_pipeline_last_success_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-90000+60x10'
+      - series: 'cello_schedule_next_run_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '600+60x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CelloNoRecentSuccess
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: shop
+            exp_annotations:
+              summary: Pipeline shop/orders has no recent successful run
+              description: Its last successful run finished 1d 1h 0m 0s ago.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloNoRecentSuccess.md

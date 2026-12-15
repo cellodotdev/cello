@@ -1,0 +1,6 @@
+{{- if .Values.crds.install }}
+{{- $crd := .Files.Get "files/crds/cello.dev_pipelines.yaml" | fromYaml }}
+{{- $_ := set $crd.metadata "labels" (include "cello.labels" . | fromYaml) }}
+{{- $_ := set $crd.metadata "annotations" (merge (dict "helm.sh/resource-policy" "keep" "argocd.argoproj.io/sync-options" "Delete=false" "argocd.argoproj.io/sync-wave" "-1") (default (dict) $crd.metadata.annotations)) }}
+{{ toYaml $crd }}
+{{- end }}

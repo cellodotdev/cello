@@ -1,0 +1,35 @@
+{{- if and .Values.alerts.enabled .Values.alerts.routing.enabled }}
+{{- $routing := .Values.alerts.routing }}
+{{- $secretName := required "alerts.routing.secretName is required when alerts.routing.enabled is true" $routing.secretName }}
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: {{ include "cello.fullname" . }}
+  labels:
+    {{- include "cello.labels" . | nindent 4 }}
+    {{- with .Values.alerts.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  route:
+    receiver: {{ $routing.receiver }}
+    groupBy: [alertname, namespace]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+  receivers:
+    - name: {{ $routing.receiver }}
+      {{- if eq $routing.receiver "discord" }}
+      discordConfigs:
+        - apiURL:
+            name: {{ $secretName }}
+            key: {{ $routing.secretKey }}
+          sendResolved: true
+      {{- else }}
+      webhookConfigs:
+        - urlSecret:
+            name: {{ $secretName }}
+            key: {{ $routing.secretKey }}
+          sendResolved: true
+      {{- end }}
+{{- end }}

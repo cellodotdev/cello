@@ -1,0 +1,33 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: one in ten scheduled runs starts late
+    interval: 1m
+    input_series:
+      - series: 'cello_schedule_delay_seconds_count{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0+100x120'
+      - series: 'cello_schedule_delay_seconds_bucket{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",le="60"}'
+        values: '0+90x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloScheduleDelayFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: cello
+              cello_release: cello/cello
+            exp_annotations:
+              summary: Scheduled runs start late and the schedule delay budget burns fast
+              description: '10% of the scheduled runs of the last hour started more than 60 s after their tick; the 30 day error budget of the schedule delay objective is consumed far faster than it is earned.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloScheduleDelayFastBurn.md
+  - name: one in a hundred starts late, the budget burns at its sustainable rate
+    interval: 1m
+    input_series:
+      - series: 'cello_schedule_delay_seconds_count{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0+100x120'
+      - series: 'cello_schedule_delay_seconds_bucket{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",le="60"}'
+        values: '0+99x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloScheduleDelayFastBurn
+        exp_alerts: []

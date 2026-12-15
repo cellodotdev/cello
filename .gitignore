@@ -1,0 +1,10 @@
+.build/
+tilt_modules/
+node_modules/
+web/dashboard/dist/
+coverage/
+.env
+*.local
+.DS_Store
+*.test
+*.out

@@ -1,0 +1,35 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: three runs in a hundred fail
+    interval: 1m
+    input_series:
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="failed"}'
+        values: '0+3x400'
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="succeeded"}'
+        values: '0+97x400'
+    alert_rule_test:
+      - eval_time: 6h30m
+        alertname: CelloRunSuccessSlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: shop
+              cello_release: cello/cello
+            exp_annotations:
+              summary: Runs of pipeline shop/orders keep failing and its success budget burns steadily
+              description: '3% of its finished runs of the last 6 hours failed; at this rate the 30 day error budget of the run success objective runs out early.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloRunSuccessSlowBurn.md
+  - name: one run in a hundred fails, the budget burns at its sustainable rate
+    interval: 1m
+    input_series:
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="failed"}'
+        values: '0+1x400'
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="succeeded"}'
+        values: '0+99x400'
+    alert_rule_test:
+      - eval_time: 6h30m
+        alertname: CelloRunSuccessSlowBurn
+        exp_alerts: []

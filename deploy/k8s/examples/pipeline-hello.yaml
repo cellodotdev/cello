@@ -1,0 +1,26 @@
+apiVersion: cello.dev/v1alpha1
+kind: Pipeline
+metadata:
+  name: hello
+  labels:
+    app.kubernetes.io/name: hello
+    app.kubernetes.io/part-of: cello
+spec:
+  stages:
+    - name: extract
+      image: cello-worker-hello-go
+      worker:
+        replicas: {min: 1, max: 1}
+        capacity: 2
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {memory: 256Mi}
+    # hello-ts is a single-task worker, so the stage runs as one Job per task.
+    - name: enrich
+      image: cello-worker-hello-ts
+      maxParallel: 1
+      worker:
+        mode: Job
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {memory: 256Mi}

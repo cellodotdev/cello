@@ -1,0 +1,16 @@
+{
+  "name": "@cello/worker-hello-ts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "~6.0.2"
+  },
+  "dependencies": {
+    "@cellodotdev/cello-sdk": "0.3.0"
+  }
+}

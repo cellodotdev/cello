@@ -1,0 +1,31 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: errors every minute
+    interval: 1m
+    input_series:
+      - series: 'cello_engine_tick_errors_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CelloEngineErrors
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CelloEngineErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+            exp_annotations:
+              summary: The run engine keeps logging errors
+              description: The engine logged 5 errors in the last 5 minutes and has done so for 10 minutes.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloEngineErrors.md
+  - name: no errors
+    interval: 1m
+    input_series:
+      - series: 'cello_engine_tick_errors_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: CelloEngineErrors
+        exp_alerts: []

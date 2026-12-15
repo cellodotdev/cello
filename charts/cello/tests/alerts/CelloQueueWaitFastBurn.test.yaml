@@ -1,0 +1,33 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: half of the tasks wait more than 300 s
+    interval: 1m
+    input_series:
+      - series: 'cello_task_queue_wait_seconds_count{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="fetch"}'
+        values: '0+100x120'
+      - series: 'cello_task_queue_wait_seconds_bucket{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="fetch",le="300"}'
+        values: '0+50x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloQueueWaitFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: cello
+              cello_release: cello/cello
+            exp_annotations:
+              summary: Tasks wait too long to be claimed and the queue wait budget burns fast
+              description: '50% of the tasks claimed in the last hour waited more than 300 s; the 30 day error budget of the queue wait objective is consumed far faster than it is earned.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloQueueWaitFastBurn.md
+  - name: five in a hundred wait, the budget burns at its sustainable rate
+    interval: 1m
+    input_series:
+      - series: 'cello_task_queue_wait_seconds_count{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="fetch"}'
+        values: '0+100x120'
+      - series: 'cello_task_queue_wait_seconds_bucket{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="fetch",le="300"}'
+        values: '0+95x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloQueueWaitFastBurn
+        exp_alerts: []

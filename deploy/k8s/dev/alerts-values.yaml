@@ -1,0 +1,4 @@
+# Values the dev environment renders the chart's alert rules with (scripts/dev-alert-rules.sh).
+# The dev orchestrator is the chart-rendered Deployment `orchestrator` in namespace `cello`
+# (deploy/k8s/dev/orchestrator-values.yaml), so the chart's fullname must match it. Every group stays on because kube-state-metrics runs in dev.
+fullnameOverride: orchestrator

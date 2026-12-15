@@ -1,0 +1,33 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: oldest run started 7201 seconds ago
+    interval: 1m
+    input_series:
+      - series: 'cello_runs_oldest_running_start_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-7201+60x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CelloRunStuck
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CelloRunStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: shop
+            exp_annotations:
+              summary: A run of pipeline shop/orders is stuck
+              description: Its oldest running run started 2h 0m 1s ago.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloRunStuck.md
+  - name: oldest run started 7199 seconds ago
+    interval: 1m
+    input_series:
+      - series: 'cello_runs_oldest_running_start_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-7199+60x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloRunStuck
+        exp_alerts: []

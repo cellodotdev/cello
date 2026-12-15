@@ -1,0 +1,29 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a LISTEN connection drops every minute
+    interval: 1m
+    input_series:
+      - series: 'cello_db_listen_reconnects_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",channel="cello_tasks"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: CelloDatabaseListenReconnects
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              channel: cello_tasks
+            exp_annotations:
+              summary: The `cello_tasks` LISTEN connection keeps dropping
+              description: The connection was lost 15 times in 15 minutes; wake-ups fall back to polling.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloDatabaseListenReconnects.md
+  - name: two early reconnects are below the threshold
+    interval: 1m
+    input_series:
+      - series: 'cello_db_listen_reconnects_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",channel="cello_tasks"}'
+        values: '0 1 2x28'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CelloDatabaseListenReconnects
+        exp_alerts: []

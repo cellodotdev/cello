@@ -1,0 +1,41 @@
+# Production: like staging, with every alert on, a webhook receiver (for example a paging service), real resource
+# requests and the image pinned by digest.
+# image.digest: sha256:<digest from the release>
+replicaCount: 2
+# Spread the replicas over zones, and keep them off one node:
+# topologySpreadConstraints:
+#   - maxSkew: 1
+#     topologyKey: topology.kubernetes.io/zone
+#     whenUnsatisfiable: ScheduleAnyway
+#     labelSelector:
+#       matchLabels:
+#         app.kubernetes.io/name: cello
+#         app.kubernetes.io/instance: cello
+alerts:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+  disabled: []
+  routing:
+    enabled: true
+    receiver: webhook
+    secretName: cello-alerts
+metrics:
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+dashboards:
+  enabled: true
+migrations:
+  database:
+    existingSecret: cello-database-migrations
+database:
+  caSecret:
+    name: cello-db-ca
+    key: ca.crt
+otlp:
+  endpoint: http://tempo.observability.svc:4318
+resources:
+  requests: {cpu: 200m, memory: 256Mi}
+  limits: {memory: 1Gi}

@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: "go golangci-lint"
+      - run: make generate
+      - name: Generated files are up to date
+        run: git diff --exit-code
+      - run: make lint test build
+
+  vulncheck:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: "go"
+      - run: make vulncheck
+
+  integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["17.5-alpine", "18.7-alpine"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: cello
+          POSTGRES_PASSWORD: cello
+          POSTGRES_DB: cello
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cello -d cello"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      rustfs:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_VOLUMES: /data
+          RUSTFS_ADDRESS: 0.0.0.0:9000
+          RUSTFS_ACCESS_KEY: cello-dev
+          RUSTFS_SECRET_KEY: cello-dev-secret
+        ports: ["9000:9000"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: "go"
+      - name: Migrate an empty database
+        run: |
+          export DATABASE_URL='postgres://cello:cello@localhost:5432/cello?sslmode=disable'
+          go run ./cmd/orchestrator migrate up
+          go run ./cmd/orchestrator migrate status | tee migrate-status.txt
+          awk '$2 != "applied" { print "not applied: " $0; bad = 1 } END { exit bad }' migrate-status.txt
+      - run: >-
+          make test-integration
+          DEV_DATABASE_URL='postgres://cello:cello@localhost:5432/cello?sslmode=disable'
+          DEV_S3_ENDPOINT=localhost:9000
+
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: "node pnpm"
+      - run: make web-check workers-check protocol-lint web-audit
+
+  chart:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: "helm kubeconform yq promtool kind kubectl actionlint argocd"
+      - run: make chart-test alerts-test runbooks-check actionlint
+      - run: make argocd-test
+      - run: make alerts-test-kind
+      - run: make chart-test-kind
+
+  conformance:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [conformance, conformance-negative]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: make ${{ matrix.suite }}
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    # The cluster tests (TestCluster*) kill orchestrator replicas; the scenarios run beside them in their own cluster.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: scenarios
+            skip: '^TestCluster'
+          - suite: cluster
+            run: '^TestCluster'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: "go kind kubectl helm yq"
+      - run: make test-e2e E2E_RUN='${{ matrix.run }}' E2E_SKIP='${{ matrix.skip }}'

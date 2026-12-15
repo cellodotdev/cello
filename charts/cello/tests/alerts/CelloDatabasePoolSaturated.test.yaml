@@ -1,0 +1,36 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: pool fully in use
+    interval: 1m
+    input_series:
+      - series: 'cello_db_connections_in_use{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '10x15'
+      - series: 'cello_db_connections_max_open{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '10x15'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CelloDatabasePoolSaturated
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CelloDatabasePoolSaturated
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pod: cello-7d9f8b6c5-x2x4z
+            exp_annotations:
+              summary: The database pool of `cello-7d9f8b6c5-x2x4z` is nearly exhausted
+              description: 100% of the pool has been in use for 10 minutes; requests wait for a connection.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloDatabasePoolSaturated.md
+  - name: pool at 90 percent is below the threshold
+    interval: 1m
+    input_series:
+      - series: 'cello_db_connections_in_use{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '9x15'
+      - series: 'cello_db_connections_max_open{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '10x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CelloDatabasePoolSaturated
+        exp_alerts: []

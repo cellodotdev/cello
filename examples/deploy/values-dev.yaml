@@ -1,0 +1,10 @@
+# Development: a bare kind or minikube cluster without the Prometheus Operator. Install with
+#   helm install cello charts/cello -n cello -f examples/deploy/values-dev.yaml
+logLevel: debug
+alerts:
+  enabled: false
+metrics:
+  serviceMonitor:
+    enabled: false
+dashboards:
+  enabled: true

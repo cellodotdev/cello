@@ -1,0 +1,14 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+# Keeps a voluntary disruption (a node drain) from taking down every replica at once.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "cello.fullname" . }}
+  labels:
+    {{- include "cello.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "cello.selectorLabels" . | nindent 6 }}
+{{- end }}

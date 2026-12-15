@@ -1,0 +1,119 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docker/**
+      - api/**
+      - go.mod
+      - go.sum
+      - cmd/**
+      - internal/**
+      - migrations/**
+      - conformance/**
+      - deploy/k8s/crds/**
+      - .dockerignore
+      - .trivyignore.yaml
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - docker/**
+      - api/**
+      - go.mod
+      - go.sum
+      - cmd/**
+      - internal/**
+      - migrations/**
+      - conformance/**
+      - deploy/k8s/crds/**
+      - .dockerignore
+      - .trivyignore.yaml
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - image: orchestrator
+            dockerfile: docker/orchestrator.Dockerfile
+            platforms: linux/amd64,linux/arm64
+          - image: conformance
+            dockerfile: docker/conformance.Dockerfile
+            platforms: linux/amd64,linux/arm64
+    env:
+      IMAGE_NAME: ${{ github.repository }}-${{ matrix.image }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short
+            type=ref,event=pr
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        if: matrix.image == 'orchestrator'
+        with:
+          install_args: "trivy yq"
+
+      # The orchestrator image must have no CRITICAL finding that is not in .trivyignore.yaml, before anything is pushed.
+      - name: Build the image for the scan
+        if: matrix.image == 'orchestrator'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: cello-orchestrator:scan
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Every accepted finding expires
+        if: matrix.image == 'orchestrator'
+        run: yq -e '[.vulnerabilities[] | select(has("expired_at") | not)] | length == 0' .trivyignore.yaml
+
+      - name: Scan the image
+        if: matrix.image == 'orchestrator'
+        run: trivy image --exit-code 1 --severity CRITICAL --ignorefile .trivyignore.yaml --no-progress cello-orchestrator:scan
+
+      - name: Build and push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: ${{ matrix.platforms }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

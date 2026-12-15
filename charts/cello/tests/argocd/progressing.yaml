@@ -1,0 +1,11 @@
+apiVersion: cello.dev/v1alpha1
+kind: Pipeline
+metadata:
+  name: progressing
+  namespace: shop
+  generation: 1
+spec:
+  schedule: "*/5 * * * *"
+  stages:
+    - name: extract
+      image: busybox:1.37

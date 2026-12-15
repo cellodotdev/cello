@@ -1,0 +1,53 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: queued tasks and no worker series
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",state="queued"}'
+        values: '5x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CelloQueuedWithoutWorkers
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CelloQueuedWithoutWorkers
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              task_name: extract
+            exp_annotations:
+              summary: extract has queued tasks and no worker
+              description: '`5` tasks of extract are queued and no worker is registered for it.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloQueuedWithoutWorkers.md
+  - name: queued tasks and zero workers
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",state="queued"}'
+        values: '5x10'
+      - series: 'cello_workers_registered{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CelloQueuedWithoutWorkers
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              task_name: extract
+            exp_annotations:
+              summary: extract has queued tasks and no worker
+              description: '`5` tasks of extract are queued and no worker is registered for it.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloQueuedWithoutWorkers.md
+  - name: queued tasks and one worker
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",state="queued"}'
+        values: '5x10'
+      - series: 'cello_workers_registered{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloQueuedWithoutWorkers
+        exp_alerts: []

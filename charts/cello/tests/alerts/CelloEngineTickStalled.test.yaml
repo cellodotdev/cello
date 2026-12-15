@@ -1,0 +1,31 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: tick 40 seconds old
+    interval: 1m
+    input_series:
+      - series: 'cello_engine_last_tick_timestamp_seconds{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-40+60x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CelloEngineTickStalled
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CelloEngineTickStalled
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: cello
+            exp_annotations:
+              summary: The run engine has stopped ticking
+              description: The engine last finished a pass 40s ago; no run starts or advances.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloEngineTickStalled.md
+  - name: tick 20 seconds old
+    interval: 1m
+    input_series:
+      - series: 'cello_engine_last_tick_timestamp_seconds{namespace="cello",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-20+60x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloEngineTickStalled
+        exp_alerts: []

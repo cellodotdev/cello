@@ -1,0 +1,151 @@
+{{- if and (gt (int .Values.replicaCount) 1) (not .Values.leaderElection.enabled) }}
+{{- fail "replicaCount above 1 needs leaderElection.enabled=true: without leader election every replica runs the run engine" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cello.fullname" . }}
+  labels:
+    {{- include "cello.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # Never take a replica down before its replacement is ready, so that polls always have somewhere to go.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "cello.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cello.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "cello.fullname" . }}
+      # preStop sleep, then SHUTDOWN_TIMEOUT to drain, then 10 s for the rest of the shutdown (the Lease release).
+      terminationGracePeriodSeconds: {{ add .Values.shutdown.preStopSleepSeconds .Values.shutdown.timeoutSeconds 10 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: orchestrator
+          image: {{ include "cello.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          ports:
+            - name: http
+              containerPort: {{ .Values.http.port }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+          env:
+            - name: HTTP_ADDR
+              value: {{ printf ":%d" (int .Values.http.port) | quote }}
+            - name: METRICS_ADDR
+              value: {{ printf ":%d" (int .Values.metrics.port) | quote }}
+            - name: LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: DB_MAX_OPEN_CONNS
+              value: {{ .Values.database.pool.maxOpenConns | quote }}
+            - name: DB_MAX_IDLE_CONNS
+              value: {{ .Values.database.pool.maxIdleConns | quote }}
+            - name: DB_STATEMENT_TIMEOUT
+              value: {{ .Values.database.statementTimeout | quote }}
+            - name: DB_STARTUP_TIMEOUT
+              value: {{ .Values.database.startupTimeout | quote }}
+            - name: SHUTDOWN_TIMEOUT
+              value: {{ printf "%ds" (int .Values.shutdown.timeoutSeconds) | quote }}
+            - name: LEADER_ELECTION
+              value: {{ .Values.leaderElection.enabled | quote }}
+            {{- if .Values.leaderElection.enabled }}
+            - name: LEADER_ELECTION_ID
+              value: {{ printf "%s-leader" (include "cello.fullname" .) | quote }}
+            - name: LEADER_ELECTION_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            {{- end }}
+            - name: WORKER_ORCHESTRATOR_URL
+              value: {{ printf "http://%s.%s.svc:%d" (include "cello.fullname" .) .Release.Namespace (int .Values.http.port) | quote }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.secretKey }}
+            {{- if .Values.otlp.endpoint }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.otlp.endpoint | quote }}
+            {{- if .Values.otlp.headersSecret.name }}
+            - name: OTEL_EXPORTER_OTLP_HEADERS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.otlp.headersSecret.name }}
+                  key: {{ .Values.otlp.headersSecret.key }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.auth.clusterPrincipals }}
+            - name: AUTH_CLUSTER_PRINCIPALS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.auth.payloadPrincipals }}
+            - name: AUTH_PAYLOAD_PRINCIPALS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if gt (int .Values.shutdown.preStopSleepSeconds) 0 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.shutdown.preStopSleepSeconds }}
+          {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- if .Values.database.caSecret.name }}
+          volumeMounts:
+            {{- include "cello.databaseCA.volumeMounts" . | nindent 12 }}
+          {{- end }}
+      {{- if .Values.database.caSecret.name }}
+      volumes:
+        {{- include "cello.databaseCA.volumes" . | nindent 8 }}
+      {{- end }}

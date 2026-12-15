@@ -1,0 +1,38 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a third of the runs fail
+    interval: 1m
+    input_series:
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="failed"}'
+        values: '0+1x90'
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="succeeded"}'
+        values: '0+2x90'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CelloRunFailureRate
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: CelloRunFailureRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: shop
+            exp_annotations:
+              summary: Runs of pipeline shop/orders are failing
+              description: '33.33% of its runs that finished in the last hour failed.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloRunFailureRate.md
+  - name: two failures are below the minimum sample
+    interval: 1m
+    input_series:
+      - series: 'cello_runs_finished_total{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",trigger="schedule",state="failed"}'
+        values: '0x59 2x30'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloRunFailureRate
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: CelloRunFailureRate
+        exp_alerts: []

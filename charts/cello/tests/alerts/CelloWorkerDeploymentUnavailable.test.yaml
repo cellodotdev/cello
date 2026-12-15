@@ -1,0 +1,38 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: no pod becomes available
+    interval: 1m
+    input_series:
+      - series: 'cello_worker_replicas_desired{namespace="shop",pipeline="orders",task_name="fetch",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '2x20'
+      - series: 'cello_worker_replicas_available{namespace="shop",pipeline="orders",task_name="fetch",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CelloWorkerDeploymentUnavailable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CelloWorkerDeploymentUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: shop
+              task_name: fetch
+            exp_annotations:
+              summary: Managed workers of shop/orders stage fetch are unavailable
+              description: The stage wants worker pods and none has been available for 10 minutes; its tasks wait for a worker.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloWorkerDeploymentUnavailable.md
+  - name: a pod is available
+    interval: 1m
+    input_series:
+      - series: 'cello_worker_replicas_desired{namespace="shop",pipeline="orders",task_name="fetch",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '2x20'
+      - series: 'cello_worker_replicas_available{namespace="shop",pipeline="orders",task_name="fetch",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CelloWorkerDeploymentUnavailable
+        exp_alerts: []

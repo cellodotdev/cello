@@ -1,0 +1,32 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: collector 601 seconds old
+    interval: 1m
+    input_series:
+      - series: 'cello_collector_last_success_timestamp_seconds{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",collector="queue"}'
+        values: '-601+60x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CelloQueueStatsStale
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CelloQueueStatsStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              collector: queue
+            exp_annotations:
+              summary: 'The `queue` gauges are stale'
+              description: The collector last refreshed its gauges 10m 1s ago; alerts that read them see old values.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloQueueStatsStale.md
+  - name: collector 599 seconds old
+    interval: 1m
+    input_series:
+      - series: 'cello_collector_last_success_timestamp_seconds{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",collector="queue"}'
+        values: '-599+60x15'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloQueueStatsStale
+        exp_alerts: []

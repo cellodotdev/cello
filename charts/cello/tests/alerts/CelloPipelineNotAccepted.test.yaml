@@ -1,0 +1,33 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: spec rejected
+    interval: 1m
+    input_series:
+      - series: 'cello_pipeline_accepted{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CelloPipelineNotAccepted
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CelloPipelineNotAccepted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: shop
+            exp_annotations:
+              summary: Pipeline shop/orders is not accepted
+              description: The orchestrator has rejected the spec for 10 minutes; the pipeline does not run until the spec is fixed. The Accepted condition carries the reason.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloPipelineNotAccepted.md
+  - name: spec accepted
+    interval: 1m
+    input_series:
+      - series: 'cello_pipeline_accepted{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CelloPipelineNotAccepted
+        exp_alerts: []

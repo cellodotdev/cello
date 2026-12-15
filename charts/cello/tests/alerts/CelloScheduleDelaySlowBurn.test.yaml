@@ -1,0 +1,33 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: three in a hundred scheduled runs start late
+    interval: 1m
+    input_series:
+      - series: 'cello_schedule_delay_seconds_count{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0+100x400'
+      - series: 'cello_schedule_delay_seconds_bucket{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",le="60"}'
+        values: '0+97x400'
+    alert_rule_test:
+      - eval_time: 6h30m
+        alertname: CelloScheduleDelaySlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              cello_release: cello/cello
+            exp_annotations:
+              summary: Scheduled runs keep starting late and the schedule delay budget burns steadily
+              description: '3% of the scheduled runs of the last 6 hours started more than 60 s after their tick; at this rate the 30 day error budget of the schedule delay objective runs out early.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloScheduleDelaySlowBurn.md
+  - name: one in a hundred starts late, the budget burns at its sustainable rate
+    interval: 1m
+    input_series:
+      - series: 'cello_schedule_delay_seconds_count{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '0+100x400'
+      - series: 'cello_schedule_delay_seconds_bucket{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z",le="60"}'
+        values: '0+99x400'
+    alert_rule_test:
+      - eval_time: 6h30m
+        alertname: CelloScheduleDelaySlowBurn
+        exp_alerts: []

@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cello
+  labels:
+    app.kubernetes.io/part-of: cello
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    app.kubernetes.io/part-of: cello
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cello-dev
+  labels:
+    app.kubernetes.io/part-of: cello

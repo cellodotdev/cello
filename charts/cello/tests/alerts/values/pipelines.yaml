@@ -1,0 +1,6 @@
+alerts:
+  pipelines:
+    shop/orders:
+      taskNames: [fetch-orders, score-orders]
+      thresholds: {CelloQueueBacklog: 500, CelloNoRecentSuccess: 86400}
+      disabled: [CelloRunFailureRate]

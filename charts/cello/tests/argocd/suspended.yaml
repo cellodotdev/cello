@@ -1,0 +1,25 @@
+apiVersion: cello.dev/v1alpha1
+kind: Pipeline
+metadata:
+  name: suspended
+  namespace: shop
+  generation: 1
+spec:
+  schedule: "*/5 * * * *"
+  stages:
+    - name: extract
+      image: busybox:1.37
+status:
+  conditions:
+    - type: Accepted
+      status: "True"
+      reason: Valid
+      message: Pipeline accepted
+      observedGeneration: 1
+      lastTransitionTime: "2026-12-07T00:00:00Z"
+    - type: Suspended
+      status: "True"
+      reason: Suspended
+      message: spec.suspend is true
+      observedGeneration: 1
+      lastTransitionTime: "2026-12-07T00:00:00Z"

@@ -1,0 +1,35 @@
+apiVersion: cello.dev/v1alpha1
+kind: Pipeline
+metadata:
+  name: product-discovery
+  labels:
+    app.kubernetes.io/name: product-discovery
+    app.kubernetes.io/part-of: cello
+spec:
+  schedule: "*/3 * * * *"
+  concurrencyPolicy: Forbid
+  stages:
+    - name: fetch-products
+      image: cello-worker-product-discovery
+      command: ["/worker", "fetch-products"]
+      worker:
+        replicas: {min: 1, max: 1}
+        capacity: 1
+        env:
+          - name: PRODUCTS_URL
+            value: https://store.taylorswift.com/products.json?limit=10
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {memory: 256Mi}
+    # min 0: the pods go away between the 3-minute runs and come back when the tasks are queued.
+    - name: extract-prices
+      image: cello-worker-product-discovery
+      command: ["/worker", "extract-prices"]
+      fanOut: PerItem
+      batchSize: 2
+      worker:
+        replicas: {min: 0, max: 5}
+        capacity: 1
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {memory: 256Mi}

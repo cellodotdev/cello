@@ -1,0 +1,11 @@
+# The orchestrator rejects the schedule: Accepted is False and Argo CD must report the Pipeline Degraded.
+apiVersion: cello.dev/v1alpha1
+kind: Pipeline
+metadata:
+  name: invalid-schedule
+  namespace: invalid
+spec:
+  schedule: not a cron
+  stages:
+    - name: extract
+      image: busybox:1.37

@@ -1,0 +1,36 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a third of the deliveries fail
+    interval: 1m
+    input_series:
+      - series: 'cello_task_attempts_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",reason="handler_failure"}'
+        values: '0+1x90'
+      - series: 'cello_task_attempts_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",reason="succeeded"}'
+        values: '0+2x90'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: CelloTaskRetryRate
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: CelloTaskRetryRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              task_name: extract
+            exp_annotations:
+              summary: Deliveries of extract keep failing
+              description: '33.33% of the deliveries of extract in the last hour failed, timed out or lost their worker.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloTaskRetryRate.md
+  - name: two failures are below the minimum sample
+    interval: 1m
+    input_series:
+      - series: 'cello_task_attempts_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",reason="handler_failure"}'
+        values: '0x59 2x30'
+      - series: 'cello_task_attempts_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",reason="succeeded"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloTaskRetryRate
+        exp_alerts: []

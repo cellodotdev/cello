@@ -1,0 +1,32 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: pod not ready
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",condition="true"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CelloOrchestratorNotReady
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CelloOrchestratorNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pod: cello-7d9f8b6c5-x2x4z
+            exp_annotations:
+              summary: 'Orchestrator pod `cello-7d9f8b6c5-x2x4z` is not ready'
+              description: 'The pod has failed its readiness check for 5 minutes; /readyz names the failing check (database, task_listener or schema).'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloOrchestratorNotReady.md
+  - name: pod ready
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",condition="true"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: CelloOrchestratorNotReady
+        exp_alerts: []

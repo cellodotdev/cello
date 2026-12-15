@@ -1,0 +1,191 @@
+name: Release
+
+# Pushing a v* tag publishes the multi-arch images, the chart and the GitHub Release. A manual run (workflow_dispatch)
+# is a dry run: it builds and packages everything and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: "yq"
+      - name: Resolve the version
+        id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="${GITHUB_REF_NAME#v}"
+            scripts/release-check.sh "$version"
+            publish=true
+          else
+            version="$(yq .version charts/cello/Chart.yaml)"
+            publish=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  images:
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - image: orchestrator
+            dockerfile: docker/orchestrator.Dockerfile
+          - image: conformance
+            dockerfile: docker/conformance.Dockerfile
+    env:
+      IMAGE_NAME: ${{ github.repository }}-${{ matrix.image }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: "trivy cosign syft yq"
+
+      - uses: docker/setup-buildx-action@v3
+
+      # The orchestrator image must have no CRITICAL finding that is not in .trivyignore.yaml, before anything is pushed.
+      - name: Build the image for the scan
+        if: matrix.image == 'orchestrator'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: cello-orchestrator:scan
+          cache-from: type=gha,scope=release-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.image }}
+
+      - name: Every accepted finding expires
+        if: matrix.image == 'orchestrator'
+        run: yq -e '[.vulnerabilities[] | select(has("expired_at") | not)] | length == 0' .trivyignore.yaml
+
+      - name: Scan the image
+        if: matrix.image == 'orchestrator'
+        run: trivy image --exit-code 1 --severity CRITICAL --ignorefile .trivyignore.yaml --no-progress cello-orchestrator:scan
+
+      - name: Log in to GHCR
+        if: needs.version.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ env.IMAGE_NAME }}
+          tags: type=raw,value=${{ needs.version.outputs.version }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.version.outputs.publish == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=release-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.image }}
+
+      - name: Sign the image
+        if: matrix.image == 'orchestrator' && needs.version.outputs.publish == 'true'
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}-orchestrator
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+
+      - name: Attach the SBOM
+        if: matrix.image == 'orchestrator' && needs.version.outputs.publish == 'true'
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}-orchestrator
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          syft scan "registry:$IMAGE@$DIGEST" --platform linux/amd64 -o spdx-json=sbom.spdx.json
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$IMAGE@$DIGEST"
+
+  chart:
+    needs: [version, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ACTOR: ${{ github.actor }}
+      OWNER: ${{ github.repository_owner }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: "helm yq cosign"
+      - name: Package the chart
+        run: helm package charts/cello --destination .build/chart
+      # cosign reads the docker config for the registry credentials.
+      - name: Log in to GHCR
+        if: needs.version.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the chart
+        if: needs.version.outputs.publish == 'true'
+        run: |
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          helm push ".build/chart/cello-$VERSION.tgz" "oci://ghcr.io/${OWNER,,}/charts" | tee .build/chart/push.txt
+      - name: Sign the chart
+        if: needs.version.outputs.publish == 'true'
+        run: |
+          DIGEST="$(awk '/^Digest:/ {print $2}' .build/chart/push.txt)"
+          cosign sign --yes "ghcr.io/${OWNER,,}/charts/cello@$DIGEST"
+
+  release:
+    needs: [version, images, chart]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: "node pnpm yq"
+      - run: make protocol-lint
+      - run: make protocol-dist version="${GITHUB_REF_NAME#v}"
+      - run: pnpm exec redocly lint .build/protocol/worker-v1.openapi.yaml .build/protocol/orchestrator-v1.openapi.yaml
+      - name: Create the release when it does not exist
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --notes-file "docs/upgrade-notes/$GITHUB_REF_NAME.md"
+      - run: gh release upload "$GITHUB_REF_NAME" .build/protocol/worker-v1.md .build/protocol/worker-v1.openapi.yaml .build/protocol/orchestrator-v1.openapi.yaml --clobber

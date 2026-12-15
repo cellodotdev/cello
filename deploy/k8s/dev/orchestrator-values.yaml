@@ -1,0 +1,56 @@
+# DEV ONLY: the values Tilt renders charts/cello with (see the Tiltfile). Everything below is a development setting.
+# keeps app.kubernetes.io/name=orchestrator (the e2e tests select pods by it)
+nameOverride: orchestrator
+# Deployment and Service `orchestrator`, as the alert rules and the WORKER_ORCHESTRATOR_URL default expect
+fullnameOverride: orchestrator
+# Tilt swaps in the image it built (it matches by name)
+image: {repository: cello-orchestrator, tag: dev}
+# the Tilt resource `migrate` runs the migrations on the host
+migrations: {enabled: false}
+# scripts/dev-alert-rules.sh renders the alert rules for the dev Prometheus (no Operator in dev)
+alerts: {enabled: false}
+# scripts/dev-dashboards.sh renders the dashboards for the dev Grafana
+dashboards: {enabled: false}
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8082"
+  prometheus.io/path: /metrics
+# live update writes the binary into the container: the only relaxation of the chart's hardened defaults
+securityContext: {readOnlyRootFilesystem: false}
+# the dev Prometheus lives in the observability namespace
+networkPolicy:
+  metrics:
+    from:
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}
+# DEV ONLY: the developer ServiceAccount (developer.yaml) may act in every namespace and read task payloads
+auth: {clusterPrincipals: [cello-dev/developer], payloadPrincipals: [cello-dev/developer]}
+otlp: {endpoint: "http://tempo.observability.svc:4318"}
+extraEnv:
+  # DEV ONLY: pprof on the metrics port (see docs/ENGINEERING.md, Profiling).
+  - name: PPROF_ENABLED
+    value: "true"
+  # DEV ONLY: lets developers queue bare tasks by hand (docs/ENGINEERING.md, Worker protocol).
+  - name: DEV_BARE_TASKS
+    value: "true"
+  # DEV ONLY: finished worker Jobs go after a minute and idle workers scale down after 30 seconds, so that
+  # the dev cluster shows the effect while you watch.
+  - name: WORKER_JOB_TTL
+    value: 60s
+  - name: WORKER_SCALE_DOWN_COOLDOWN
+    value: 30s
+  - name: S3_ENDPOINT
+    value: rustfs:9000
+  - name: S3_BUCKET
+    value: cello-payloads
+  - name: S3_USE_TLS
+    value: "false"
+  - name: S3_ACCESS_KEY_ID
+    valueFrom:
+      secretKeyRef:
+        name: rustfs-credentials
+        key: RUSTFS_ACCESS_KEY
+  - name: S3_SECRET_ACCESS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: rustfs-credentials
+        key: RUSTFS_SECRET_KEY

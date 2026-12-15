@@ -1,0 +1,269 @@
+# Overrides the chart name in resource names and labels.
+nameOverride: ""
+# Replaces the whole resource name (release name and chart name).
+fullnameOverride: ""
+image:
+  # Orchestrator image repository.
+  repository: ghcr.io/cellodotdev/cello-orchestrator
+  # Image tag; empty means the chart's appVersion.
+  tag: ""
+  # Image digest (sha256:<64 hex>); when set the image is repository@digest and tag is ignored.
+  digest: ""
+  # Kubernetes pull policy.
+  pullPolicy: IfNotPresent
+# Pull secrets of the pod, as a list of {name: ...}.
+imagePullSecrets: []
+# Orchestrator replicas. Above 1 the replicas elect a leader for the run engine and the other leader-only work, so
+# leaderElection.enabled must stay true.
+replicaCount: 1
+leaderElection:
+  # LEADER_ELECTION; the chart refuses replicaCount above 1 without it.
+  enabled: true
+podDisruptionBudget:
+  # Rendered only when replicaCount is above 1; an integer or a percentage such as "25%".
+  maxUnavailable: 1
+# Spread the replicas, e.g. over zones; the labelSelector must match the pod labels
+# (app.kubernetes.io/name and app.kubernetes.io/instance).
+topologySpreadConstraints: []
+# Pod scheduling: node labels, tolerations and a PriorityClass of the orchestrator pods.
+nodeSelector: {}
+tolerations: []
+priorityClassName: ""
+ingress:
+  # Render an Ingress for the API (the Service port `http`; the metrics port is never exposed).
+  enabled: false
+  className: ""
+  annotations: {}
+  # Host of the single rule; empty matches every host.
+  host: ""
+  path: /
+  pathType: Prefix
+  tls:
+    # TLS Secret in the release namespace; empty means no TLS section.
+    secretName: ""
+http:
+  # Port of the API and probes (HTTP_ADDR).
+  port: 8080
+metrics:
+  # Port of the Prometheus metrics endpoint (METRICS_ADDR); keep it cluster-internal.
+  port: 8082
+  serviceMonitor:
+    # Render a ServiceMonitor that scrapes the Service port `metrics` (needs the Prometheus Operator CRDs).
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    labels: {}          # extra labels for the Prometheus serviceMonitorSelector, e.g. release: kube-prometheus-stack
+dashboards:
+  # Render a ConfigMap with the Grafana dashboards, for the Grafana sidecar to load.
+  enabled: true
+  sidecarLabel: grafana_dashboard   # Grafana sidecar default (kube-prometheus-stack)
+  sidecarLabelValue: "1"
+  annotations: {}                   # e.g. grafana_folder: Cello
+otlp:
+  endpoint: ""                      # OTEL_EXPORTER_OTLP_ENDPOINT; http(s) base URL of an OTLP/HTTP receiver
+  headersSecret:                    # OTEL_EXPORTER_OTLP_HEADERS from a Secret (headers carry credentials, so never a plain value)
+    name: ""
+    key: OTEL_EXPORTER_OTLP_HEADERS
+shutdown:
+  # SHUTDOWN_TIMEOUT: how long the orchestrator lets in-flight requests (results, heartbeats, uploads) finish after SIGTERM.
+  # It must exceed the poll timeout (20 s by default). Held worker polls are answered 503 at once.
+  timeoutSeconds: 30
+  # Seconds the pod sleeps in preStop, while Kubernetes removes it from the Service endpoints, before SIGTERM.
+  # terminationGracePeriodSeconds is this plus timeoutSeconds plus 10.
+  preStopSleepSeconds: 5
+# Probes of the orchestrator container. /readyz gives its checks 800 ms (readinessTimeout in internal/health), less
+# than the smallest timeoutSeconds (1), so the handler answers 503 naming the failing check before the kubelet gives
+# up. With one replica a failing readiness probe leaves the Service without endpoints, so workers retry until it
+# passes. Postgres is shared, so a database outage makes every replica unready alike.
+probes:
+  liveness:
+    timeoutSeconds: 2
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    timeoutSeconds: 2
+    periodSeconds: 10
+    failureThreshold: 3
+# Log level of the orchestrator: debug, info, warn or error (LOG_LEVEL).
+logLevel: info
+auth:
+  # ServiceAccounts, as <namespace>/<name>, that may act in every namespace (AUTH_CLUSTER_PRINCIPALS). Any other
+  # ServiceAccount sees and acts only in its own namespace (ADR-0014). Unscoped workers and bare tasks need this grant.
+  clusterPrincipals: []
+  # ServiceAccounts, as <namespace>/<name>, whose task reads (GET /v1/tasks/{taskId}) include input and output
+  # (AUTH_PAYLOAD_PRINCIPALS). Other callers get the task without them (ADR-0016).
+  payloadPrincipals: []
+database:
+  # Existing Secret in the release namespace that holds the connection URL; the chart never creates it.
+  existingSecret: cello-database
+  # Key of that Secret that holds the URL (DATABASE_URL).
+  secretKey: DATABASE_URL
+  # Connection pool of each replica (DB_MAX_OPEN_CONNS, DB_MAX_IDLE_CONNS). Keep
+  # replicas x (maxOpenConns + 2) + 2 below the server's max_connections minus its reserved and other connections.
+  pool:
+    maxOpenConns: 10
+    maxIdleConns: 5
+  # Postgres statement_timeout of the pool (DB_STATEMENT_TIMEOUT): a statement that runs longer is cancelled. "0" disables it.
+  statementTimeout: 30s
+  # How long the orchestrator waits for Postgres at startup before it exits (DB_STARTUP_TIMEOUT); /healthz answers
+  # 200 and /readyz 503 meanwhile.
+  startupTimeout: 5m
+  # Secret that holds the CA certificate of a private Postgres CA; set the name to mount it at
+  # /etc/cello/database-ca/ca.crt, then add sslrootcert=/etc/cello/database-ca/ca.crt to the URL.
+  caSecret:
+    name: ""
+    key: ca.crt
+migrations:
+  # Run `orchestrator migrate up` in a Job before every install and upgrade (Helm pre-install/pre-upgrade hook, Argo CD PreSync).
+  enabled: true
+  backoffLimit: 1
+  activeDeadlineSeconds: 300   # equals Helm's default --timeout
+  database:
+    # Secret with the URL of a role that may change the schema; empty uses database.existingSecret.
+    existingSecret: ""
+    secretKey: DATABASE_URL
+crds:
+  # Render the Pipeline CRD; set false in every release but one when several releases share a cluster.
+  install: true
+# Container resources.
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 512Mi}
+# Pod-level security context.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532    # the distroless nonroot user
+  runAsGroup: 65532
+  seccompProfile: {type: RuntimeDefault}
+# Container-level security context.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
+networkPolicy:
+  # Render a NetworkPolicy for the orchestrator pods (needs a CNI that enforces them; otherwise it has no effect).
+  enabled: true
+  # Who may reach the API port. Empty means every source: the API authenticates every call by token (ADR-0014).
+  # Narrow it with NetworkPolicyPeer entries, e.g. [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: shop}}}].
+  api:
+    from: []
+  # Who may reach the metrics port, which has no authentication and serves pprof when PPROF_ENABLED is set.
+  # Empty closes the port to everyone (an empty `from` would allow everyone, so no rule is rendered).
+  metrics:
+    from:
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+  # Restrict what the orchestrator may reach. Off by default: its destinations differ per installation.
+  egress:
+    enabled: false
+    # NetworkPolicyEgressRule entries added to the DNS rule the chart renders when egress is enabled. List every
+    # destination: Postgres, the Kubernetes API server, and object storage and the OTLP receiver when you use them.
+    #   - to: [{ipBlock: {cidr: 10.0.12.5/32}}]                 # Postgres
+    #     ports: [{port: 5432, protocol: TCP}]
+    #   - to: [{ipBlock: {cidr: 10.0.0.1/32}}]                  # the API server's endpoint (kubectl get endpoints kubernetes)
+    #     ports: [{port: 6443, protocol: TCP}]
+    #   - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}}]   # OTLP receiver
+    #     ports: [{port: 4318, protocol: TCP}]
+    rules: []
+# Annotations on the orchestrator pod.
+podAnnotations: {}
+# Extra environment variables of the orchestrator container, as Kubernetes env entries (value or valueFrom).
+extraEnv: []
+alerts:
+  # Render the PrometheusRule (needs the Prometheus Operator CRDs).
+  enabled: true
+  # Extra labels on the PrometheusRule, for the Operator's ruleSelector.
+  labels: {}
+  # Runbooks live at <runbookBaseUrl>/<AlertName>.md.
+  runbookBaseUrl: https://github.com/cellodotdev/cello/blob/main/docs/runbooks
+  # Switch a whole group of alerts off.
+  groups:
+    availability: {enabled: true}
+    engine: {enabled: true}
+    schedules: {enabled: true}
+    runs: {enabled: true}
+    queues: {enabled: true}
+    workers: {enabled: true}
+    database: {enabled: true}
+    # The recording rules of the objectives and their burn rate alerts (docs/slo.md).
+    slo: {enabled: true}
+  slo:
+    # Objectives, as the fraction of good events (docs/slo.md): scheduled runs that start within 60 s, tasks claimed within
+    # 300 s, and runs that finish without failing (per pipeline). Each is measured over 30 days.
+    targets:
+      scheduleDelay: 0.99
+      queueWait: 0.95
+      runSuccess: 0.99
+  # Alert names to leave out.
+  disabled: []
+  # Alert name -> threshold; the defaults are the catalog's (docs/alerts/catalog.md).
+  thresholds:
+    CelloEngineTickStalled: 30
+    CelloEngineErrors: 0
+    CelloQueueStatsStale: 600
+    CelloHttp5xxRate: 0.05
+    CelloScheduleOverdue: 900
+    CelloNoRecentSuccess: 3600
+    CelloRunFailureRate: 0.25
+    CelloRunStuck: 7200
+    CelloQueueBacklog: 50
+    CelloQueueOldestAge: 1800
+    CelloTaskRetryRate: 0.25
+    CelloTaskFailures: 3
+    CelloWorkerExpirations: 3
+    CelloDatabasePoolSaturated: 0.9
+    CelloDatabaseListenReconnects: 3
+    # Burn rates: how many times faster than the objective allows the error budget is consumed (fast: 1 h and 5 m windows; slow: 6 h and 30 m).
+    CelloScheduleDelayFastBurn: 6
+    CelloScheduleDelaySlowBurn: 2
+    CelloQueueWaitFastBurn: 6
+    CelloQueueWaitSlowBurn: 2
+    CelloRunSuccessFastBurn: 6
+    CelloRunSuccessSlowBurn: 2
+  # Alert name -> critical | warning.
+  severity:
+    CelloOrchestratorUnavailable: critical
+    CelloOrchestratorNotReady: warning
+    CelloMetricsTargetDown: warning
+    CelloEngineTickStalled: critical
+    CelloNoLeader: critical
+    CelloEngineErrors: warning
+    CelloQueueStatsStale: warning
+    CelloHttp5xxRate: critical
+    CelloScheduleOverdue: warning
+    CelloNoRecentSuccess: warning
+    CelloRunFailureRate: warning
+    CelloRunStuck: warning
+    CelloPipelineNotAccepted: warning
+    CelloQueueBacklog: warning
+    CelloQueueOldestAge: warning
+    CelloTaskRetryRate: warning
+    CelloTaskFailures: warning
+    CelloQueuedWithoutWorkers: warning
+    CelloWorkerExpirations: warning
+    CelloWorkerDeploymentUnavailable: warning
+    CelloWorkerAutoscalerAtMax: warning
+    CelloDatabasePoolSaturated: warning
+    CelloDatabaseListenReconnects: warning
+    CelloScheduleDelayFastBurn: critical
+    CelloScheduleDelaySlowBurn: warning
+    CelloQueueWaitFastBurn: critical
+    CelloQueueWaitSlowBurn: warning
+    CelloRunSuccessFastBurn: critical
+    CelloRunSuccessSlowBurn: warning
+  routing:
+    # Render an AlertmanagerConfig that sends this release's alerts to one receiver.
+    enabled: false
+    # Receiver type: discord or webhook.
+    receiver: discord
+    # Existing Secret in the release namespace that holds the receiver URL; the chart never creates it.
+    secretName: ""
+    # Key of that Secret that holds the URL.
+    secretKey: url
+  # Per-pipeline overrides, keyed by <namespace>/<pipeline>; see docs/alerts/catalog.md.
+  # alerts:
+  #   pipelines:
+  #     shop/orders:                         # <namespace>/<pipeline>
+  #       taskNames: [fetch-orders]          # the pipeline's stage names; needed for task-scoped alerts
+  #       thresholds: {CelloQueueBacklog: 500}
+  #       disabled: [CelloRunFailureRate]
+  pipelines: {}

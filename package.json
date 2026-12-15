@@ -1,0 +1,7 @@
+{
+  "name": "cello",
+  "private": true,
+  "devDependencies": {
+    "@redocly/cli": "2.87.0"
+  }
+}

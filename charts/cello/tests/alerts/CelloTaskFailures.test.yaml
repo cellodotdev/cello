@@ -1,0 +1,32 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a task fails every minute
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks_completed_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",status="failed"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: CelloTaskFailures
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: CelloTaskFailures
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              task_name: extract
+            exp_annotations:
+              summary: Tasks of extract are failing
+              description: 60 tasks of extract ended failed in the last hour.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloTaskFailures.md
+  - name: two failures in an hour
+    interval: 1m
+    input_series:
+      - series: 'cello_tasks_completed_total{namespace="cello",pod="cello-7d9f8b6c5-x2x4z",task_name="extract",status="failed"}'
+        values: '0x59 2x30'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: CelloTaskFailures
+        exp_alerts: []

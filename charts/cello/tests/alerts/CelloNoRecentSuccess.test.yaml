@@ -1,0 +1,46 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: last success 3601 seconds ago on a schedule
+    interval: 1m
+    input_series:
+      - series: 'cello_pipeline_last_success_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-3601+60x10'
+      - series: 'cello_schedule_next_run_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '600+60x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CelloNoRecentSuccess
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CelloNoRecentSuccess
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: cello
+              pipeline: orders
+              pipeline_namespace: shop
+            exp_annotations:
+              summary: Pipeline shop/orders has no recent successful run
+              description: Its last successful run finished 1h 0m 1s ago.
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloNoRecentSuccess.md
+  - name: last success 3599 seconds ago
+    interval: 1m
+    input_series:
+      - series: 'cello_pipeline_last_success_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-3599+60x10'
+      - series: 'cello_schedule_next_run_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '600+60x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloNoRecentSuccess
+        exp_alerts: []
+  - name: old success but no schedule
+    interval: 1m
+    input_series:
+      - series: 'cello_pipeline_last_success_timestamp_seconds{namespace="shop",pipeline="orders",pod="cello-7d9f8b6c5-x2x4z"}'
+        values: '-7200+60x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CelloNoRecentSuccess
+        exp_alerts: []

@@ -1,0 +1,12 @@
+{{- if .Values.leaderElection.enabled }}
+# The Lease of the leader election and the Events that record leader changes, in the release namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "cello.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cello.labels" . | nindent 4 }}
+rules:
+  {{- include "cello.generatedRules" (dict "root" . "kind" "Role") | nindent 2 }}
+{{- end }}

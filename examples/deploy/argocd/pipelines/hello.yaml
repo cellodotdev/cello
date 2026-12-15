@@ -1,0 +1,13 @@
+# A sample Pipeline, applied at sync wave 1: after the CRD (wave -1) and the orchestrator (wave 0).
+apiVersion: cello.dev/v1alpha1
+kind: Pipeline
+metadata:
+  name: hello
+  namespace: cello-dev
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  schedule: "*/5 * * * *"
+  stages:
+    - name: extract
+      image: ghcr.io/acme/worker-a:1.0.0

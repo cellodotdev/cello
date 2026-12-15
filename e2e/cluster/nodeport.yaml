@@ -1,0 +1,17 @@
+# Reaches the API of whichever orchestrator replicas are ready, so that the tests keep a connection while pods are killed
+# (a port-forward of a Service binds to one pod).
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator-e2e
+  namespace: cello
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: orchestrator
+    app.kubernetes.io/instance: cello
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30080

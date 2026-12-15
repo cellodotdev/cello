@@ -1,0 +1,32 @@
+rule_files: [default.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: no replica available
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="cello",deployment="cello"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CelloOrchestratorUnavailable
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CelloOrchestratorUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: cello
+              deployment: cello
+            exp_annotations:
+              summary: 'Orchestrator `cello` has no available replica'
+              description: 'No replica has been available for 5 minutes: no run starts or advances and workers cannot poll.'
+              runbook_url: https://github.com/cellodotdev/cello/blob/main/docs/runbooks/CelloOrchestratorUnavailable.md
+  - name: one replica available
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="cello",deployment="cello"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: CelloOrchestratorUnavailable
+        exp_alerts: []

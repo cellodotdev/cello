@@ -1,0 +1,29 @@
+# Health of a Pipeline for Argo CD. Merge it into argocd-cm:
+#   kubectl -n argocd patch configmap argocd-cm --type merge --patch-file examples/deploy/argocd/argocd-cm.yaml
+# The Lua reads the conditions the orchestrator sets (Accepted, Suspended, WorkersReady). Extend it whenever a new
+# readiness condition is added to the Pipeline status (docs/ENGINEERING.md, section 6).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: argocd
+data:
+  resource.customizations.health.cello.dev_Pipeline: |
+    hs = {status = "Progressing", message = "Waiting for the orchestrator to accept the pipeline"}
+    if obj.status == nil or obj.status.conditions == nil then return hs end
+    local accepted, suspended, workers
+    for _, c in ipairs(obj.status.conditions) do
+      if c.type == "Accepted" then accepted = c end
+      if c.type == "Suspended" then suspended = c end
+      if c.type == "WorkersReady" then workers = c end
+    end
+    if accepted == nil then return hs end
+    if accepted.observedGeneration ~= nil and obj.metadata.generation ~= nil and accepted.observedGeneration < obj.metadata.generation then return hs end
+    if accepted.status == "False" then hs.status = "Degraded"; hs.message = accepted.reason .. ": " .. accepted.message; return hs end
+    if accepted.status ~= "True" then return hs end
+    if suspended ~= nil and suspended.status == "True" then hs.status = "Suspended"; hs.message = "spec.suspend is true"; return hs end
+    if workers ~= nil and workers.status == "False" then hs.message = workers.message; return hs end
+    hs.status = "Healthy"; hs.message = "Accepted"
+    return hs
